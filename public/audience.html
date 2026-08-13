@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Participar · QuizFreeOnline</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="aud">
+<section class="card">
+  <span class="pill">QuizFreeOnline</span>
+  <h1 id="title">Conectando…</h1>
+  <div id="content"></div>
+</section>
+</main>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const id = new URLSearchParams(location.search).get("session");
+const socket = io();
+const stored = localStorage.getItem("qfo-name");
+const name = stored || prompt("Tu nombre (opcional):") || "Anónimo";
+localStorage.setItem("qfo-name", name);
+
+let q = null;
+
+socket.on("connect", () => socket.emit("join", {
+  sessionId:id,
+  role:"audience"
+}));
+
+socket.on("errorMessage", msg => {
+  document.querySelector("#content").innerHTML = `<p>${msg}</p>`;
+});
+
+socket.on("state", state => {
+  document.querySelector("#title").textContent = state.title || "QuizFreeOnline";
+
+  if (!state.question) {
+    document.querySelector("#content").innerHTML =
+      "<p>Espera a que el presentador active una pregunta.</p>";
+    return;
+  }
+
+  q = state.question;
+  render();
+});
+
+function render() {
+  document.querySelector("#content").innerHTML = `
+    <h2>${escapeHtml(q.text)}</h2>
+    <form id="form">
+      ${q.options.map(o => `
+        <label class="option">
+          <input type="${q.type === "multiple" ? "checkbox" : "radio"}" name="answer" value="${escapeAttr(o)}">
+          ${escapeHtml(o)}
+        </label>
+      `).join("")}
+      <button>Responder</button>
+    </form>
+  `;
+
+  document.querySelector("#form").onsubmit = event => {
+    event.preventDefault();
+    const values = [...event.target.querySelectorAll("input:checked")].map(x => x.value);
+    if (!values.length) return;
+
+    socket.emit("answer", {
+      sessionId:id,
+      questionId:q.id,
+      participant:name,
+      answer:q.type === "multiple" ? values : values[0]
+    });
+
+    event.target.innerHTML = `
+      <h3>¡Respuesta enviada!</h3>
+      <p>Espera la siguiente pregunta.</p>
+    `;
+  };
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, m => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"
+  }[m]));
+}
+
+function escapeAttr(text) {
+  return String(text).replace(/"/g, "&quot;");
+}
+</script>
+</body>
+</html>

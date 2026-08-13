@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QuizFreeOnline</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="home">
+  <section class="card hero">
+    <span class="pill">QuizFreeOnline</span>
+    <h1>Preguntas y votaciones en vivo</h1>
+    <p>Crea una sesión, carga tus preguntas y comparte el enlace o QR con participantes desde cualquier lugar.</p>
+    <input id="title" placeholder="Título de la presentación" value="Mi presentación">
+    <button id="create">Crear sesión</button>
+  </section>
+
+  <section class="card">
+    <h2>Importación</h2>
+    <p>Tu Excel/CSV debe tener: <b>question</b>, <b>type</b> y <b>options</b>.</p>
+    <p><b>type:</b> single o multiple. En <b>options</b>, separa alternativas con <code>|</code>.</p>
+  </section>
+</main>
+<script>
+document.querySelector("#create").onclick = async () => {
+  const title = document.querySelector("#title").value.trim() || "Mi presentación";
+  const response = await fetch("/api/sessions", {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({title})
+  });
+  const data = await response.json();
+  if (!response.ok) return alert(data.error || "Error");
+  location.href = data.presenterUrl;
+};
+</script>
+</body>
+</html>

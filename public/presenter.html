@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Presentador · QuizFreeOnline</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <b>QuizFreeOnline</b>
+  <span id="title"></span>
+  <a id="aud" target="_blank">Vista participante ↗</a>
+</header>
+
+<main class="layout">
+<section class="card">
+  <h2>Preguntas</h2>
+  <form id="upload">
+    <input type="file" name="file" accept=".csv,.xlsx,.xls" required>
+    <button>Cargar preguntas</button>
+  </form>
+  <div id="msg"></div>
+  <div id="questions"></div>
+</section>
+
+<section class="card live">
+  <h2>En vivo</h2>
+  <div class="joinbox">
+    <div class="code" id="code"></div>
+    <p>Comparte este enlace:</p>
+    <input id="joinurl" readonly>
+  </div>
+  <div id="liveq">Selecciona una pregunta.</div>
+  <div id="stats"></div>
+  <a id="download" class="button" download>Descargar resultados CSV</a>
+</section>
+</main>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const id = new URLSearchParams(location.search).get("session");
+const socket = io();
+let state = {questions: []};
+
+const $ = s => document.querySelector(s);
+
+$("#aud").href = "/audience.html?session=" + id;
+
+function render() {
+  $("#title").textContent = state.title || "";
+  $("#code").textContent = id || "";
+  $("#joinurl").value = location.origin + "/audience.html?session=" + id;
+
+  $("#questions").innerHTML = (state.questions || []).map((q, i) =>
+    `<button class="q ${i === state.activeQuestion ? "active" : ""}" onclick="activate(${i})">
+      <b>${i+1}.</b> ${escapeHtml(q.text)}
+    </button>`
+  ).join("");
+
+  $("#liveq").innerHTML = state.question
+    ? `<h3>${escapeHtml(state.question.text)}</h3><p>Pregunta ${state.activeQuestion+1} de ${state.questions.length}</p>`
+    : "<p>Selecciona una pregunta para comenzar.</p>";
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, m => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"
+  }[m]));
+}
+
+window.activate = async index => {
+  await fetch("/api/sessions/" + id + "/activate", {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({index})
+  });
+};
+
+$("#upload").onsubmit = async e => {
+  e.preventDefault();
+  const form = new FormData(e.target);
+  const response = await fetch("/api/sessions/" + id + "/questions/import", {
+    method:"POST",
+    body:form
+  });
+  const data = await response.json();
+  $("#msg").textContent = data.error || `Importadas ${data.imported} preguntas.`;
+  await load();
+};
+
+async function load() {
+  const response = await fetch("/api/sessions/" + id);
+  state = await response.json();
+  render();
+}
+
+socket.on("connect", () => {
+  socket.emit("join", {sessionId:id, role:"presenter"});
+  socket.emit("requestResults", {sessionId:id});
+});
+
+socket.on("state", data => {
+  state = {...state, ...data};
+  render();
+});
+
+socket.on("results", data => {
+  const current = state.question && data.find(x => x.questionId === state.question.id);
+  if (!current) return;
+
+  $("#stats").innerHTML =
+    `<h3>${current.total} respuestas</h3>` +
+    current.counts.map(x => {
+      const pct = current.total ? (x.count/current.total)*100 : 0;
+      return `<div class="barrow">
+        <span>${escapeHtml(x.answer)}</span>
+        <b style="width:${pct}%"></b>
+        <em>${x.count}</em>
+      </div>`;
+    }).join("");
+});
+
+$("#download").href = "/api/sessions/" + id + "/results.csv";
+load();
+</script>
+</body>
+</html>
